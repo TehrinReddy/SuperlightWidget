@@ -1,0 +1,2 @@
+C:\Users\Modern\.gemini\antigravity\scratch\AksTyreProduction\SuperlightWidget\bin\Release\net11.0-windows\win-x64\publish\SuperlightWidget.pdb
+C:\Users\Modern\.gemini\antigravity\scratch\AksTyreProduction\SuperlightWidget\bin\Release\net11.0-windows\win-x64\publish\SuperlightWidget.exe
