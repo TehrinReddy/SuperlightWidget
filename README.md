@@ -297,6 +297,3 @@ Pointer speed and mouse acceleration changes are applied through Windows system 
 - Wireless link quality is inferred from HID++ transfer reliability
 - The widget is intended for Windows and will not function as-is on other operating systems
 
-## License
-
-No license file is currently included in the repository. Before distributing or modifying the project publicly, add a license that matches the intended terms.
