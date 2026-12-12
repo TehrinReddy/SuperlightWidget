@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SuperlightWidget")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1f401468a9801842085ce433c1b3d507dfd0feaf")]
 [assembly: System.Reflection.AssemblyProductAttribute("SuperlightWidget")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Logitech G Pro X Superlight Widget")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
