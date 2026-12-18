@@ -60,7 +60,8 @@ public sealed class LogitechHidppService : IDisposable
     private long _packetsReceived;
     private long _packetsDropped;
     private long _bytesTransferredWindow;
-    private DateTime _throughputWindowStart = DateTime.UtcNow;
+    private readonly Stopwatch _throughputClock = Stopwatch.StartNew();
+    private long _throughputStartTicks;
     private double _lastThroughputBps;
 
     private double _rttMinMs = double.MaxValue;
@@ -68,6 +69,7 @@ public sealed class LogitechHidppService : IDisposable
     private double _rttSumMs;
     private double _lastRttMs;
     private double _jitterMs;
+    private long _rttSampleCount;
 
     private int _lastBatteryPct;
     private int _lastDpi = 800;
@@ -192,7 +194,7 @@ public sealed class LogitechHidppService : IDisposable
                 PollingRateHz: rateHz,
                 RttMs: _lastRttMs,
                 RttMinMs: _rttMinMs == double.MaxValue ? _lastRttMs : _rttMinMs,
-                RttAvgMs: _packetsReceived > 0 ? _rttSumMs / _packetsReceived : 0,
+                RttAvgMs: _rttSampleCount > 0 ? _rttSumMs / _rttSampleCount : 0,
                 RttMaxMs: _rttMaxMs,
                 JitterMs: _jitterMs,
                 PacketsSent: _packetsSent,
@@ -231,6 +233,8 @@ public sealed class LogitechHidppService : IDisposable
 
     public bool SetPollingRate(int hz)
     {
+        if (hz != 125 && hz != 250 && hz != 500 && hz != 1000) return false;
+
         byte intervalMs = hz switch
         {
             125 => 8,
@@ -328,7 +332,7 @@ public sealed class LogitechHidppService : IDisposable
             PollingRateHz: _lastRateHz,
             RttMs: 0,
             RttMinMs: _rttMinMs == double.MaxValue ? 0 : _rttMinMs,
-            RttAvgMs: _packetsReceived > 0 ? _rttSumMs / _packetsReceived : 0,
+            RttAvgMs: _rttSampleCount > 0 ? _rttSumMs / _rttSampleCount : 0,
             RttMaxMs: _rttMaxMs,
             JitterMs: _jitterMs,
             PacketsSent: _packetsSent,
@@ -346,9 +350,10 @@ public sealed class LogitechHidppService : IDisposable
     private void RecordRtt(double rtt)
     {
         _rttSumMs += rtt;
+        _rttSampleCount++;
         if (rtt < _rttMinMs) _rttMinMs = rtt;
         if (rtt > _rttMaxMs) _rttMaxMs = rtt;
-        if (_packetsReceived > 1)
+        if (_rttSampleCount > 1)
         {
             _jitterMs = (_jitterMs * 0.75) + (Math.Abs(rtt - _lastRttMs) * 0.25);
         }
@@ -358,13 +363,13 @@ public sealed class LogitechHidppService : IDisposable
     private void UpdateThroughput(int bytes)
     {
         _bytesTransferredWindow += bytes;
-        var now = DateTime.UtcNow;
-        double elapsed = (now - _throughputWindowStart).TotalSeconds;
+        long nowTicks = _throughputClock.ElapsedTicks;
+        double elapsed = (nowTicks - _throughputStartTicks) / (double)Stopwatch.Frequency;
         if (elapsed >= 1.0)
         {
             _lastThroughputBps = _bytesTransferredWindow / elapsed;
             _bytesTransferredWindow = 0;
-            _throughputWindowStart = now;
+            _throughputStartTicks = nowTicks;
         }
     }
 

@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     private int _currentDpi = 800;
     private int _currentTargetHz = 1000;
     private bool _hidPollInFlight;
+    private bool _hidControlInFlight;
+    private bool _isClosing;
     private bool _isUpdatingUi;
     private bool _isCompact;
 
@@ -54,6 +56,7 @@ public partial class MainWindow : Window
 
         Closing += (_, _) =>
         {
+            _isClosing = true;
             _timer.Stop();
             _trayIcon?.Dispose();
             _mouse.Dispose();
@@ -105,6 +108,7 @@ public partial class MainWindow : Window
 
     private async void Timer_Tick(object? sender, EventArgs e)
     {
+        if (_isClosing) return;
         UpdateMouseTelemetry();
 
         _tickCount++;
@@ -116,12 +120,12 @@ public partial class MainWindow : Window
 
     private async Task PollHidAsync()
     {
-        if (_hidPollInFlight) return;
+        if (_hidPollInFlight || _isClosing) return;
         _hidPollInFlight = true;
         try
         {
             var status = await Task.Run(() => _hid.ReadStatus());
-            ApplyHidStatus(status);
+            if (!_isClosing) ApplyHidStatus(status);
         }
         finally
         {
@@ -344,29 +348,54 @@ public partial class MainWindow : Window
 
     private async void DpiPreset_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out int dpi))
+        if (_hidControlInFlight || sender is not Button btn ||
+            !int.TryParse(btn.Tag?.ToString(), out int dpi)) return;
+
+        _hidControlInFlight = true;
+        try
         {
             DpiSlider.Value = dpi;
             DpiValueText.Text = $"{dpi} DPI";
             await Task.Run(() => _hid.SetDpi(dpi));
             await PollHidAsync();
         }
+        finally
+        {
+            _hidControlInFlight = false;
+        }
     }
 
     private async void ApplyDpi_Click(object sender, RoutedEventArgs e)
     {
-        int dpi = (int)Math.Round(DpiSlider.Value);
-        await Task.Run(() => _hid.SetDpi(dpi));
-        await PollHidAsync();
+        if (_hidControlInFlight) return;
+        _hidControlInFlight = true;
+        try
+        {
+            int dpi = (int)Math.Round(DpiSlider.Value);
+            await Task.Run(() => _hid.SetDpi(dpi));
+            await PollHidAsync();
+        }
+        finally
+        {
+            _hidControlInFlight = false;
+        }
     }
 
     private async void RateBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out int hz))
+        if (_hidControlInFlight || sender is not Button btn ||
+            !int.TryParse(btn.Tag?.ToString(), out int hz)) return;
+
+        _hidControlInFlight = true;
+        try
         {
             HighlightRateButton(hz);
             await Task.Run(() => _hid.SetPollingRate(hz));
             await PollHidAsync();
+        }
+        finally
+        {
+            _hidControlInFlight = false;
         }
     }
 

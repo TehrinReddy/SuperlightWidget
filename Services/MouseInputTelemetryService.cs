@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Diagnostics;
 using System.Windows.Interop;
 
 namespace SuperlightWidget.Services;
@@ -24,16 +25,19 @@ public sealed class MouseInputTelemetryService : IDisposable
     private const int RIM_TYPEMOUSE = 0;
     private const uint RID_INPUT = 0x10000003;
     private const uint RIDEV_INPUTSINK = 0x00000100;
+    private const uint RIDEV_REMOVE = 0x00000001;
     private const ushort HID_USAGE_PAGE_GENERIC = 0x01;
     private const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
     private const int MouseReportBytes = 14;
 
     private HwndSource? _hwndSource;
+    private bool _rawInputRegistered;
     private readonly object _lock = new();
 
     private int _windowReports;
     private double _windowDistCounts;
-    private DateTime _windowStart = DateTime.UtcNow;
+    private readonly Stopwatch _windowClock = Stopwatch.StartNew();
+    private long _windowStartTicks;
 
     private int _liveHz;
     private int _peakHz;
@@ -45,6 +49,8 @@ public sealed class MouseInputTelemetryService : IDisposable
 
     public void Attach(nint hwnd)
     {
+        if (hwnd == nint.Zero) return;
+
         _hwndSource = HwndSource.FromHwnd(hwnd);
         _hwndSource?.AddHook(WndProc);
 
@@ -58,15 +64,18 @@ public sealed class MouseInputTelemetryService : IDisposable
                 hwndTarget = hwnd
             }
         };
-        RegisterRawInputDevices(rid, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+        _rawInputRegistered = RegisterRawInputDevices(
+            rid,
+            1,
+            (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
     }
 
     public MouseInputTelemetry Sample(int currentDpi)
     {
         lock (_lock)
         {
-            var now = DateTime.UtcNow;
-            double elapsed = (now - _windowStart).TotalSeconds;
+            long nowTicks = _windowClock.ElapsedTicks;
+            double elapsed = (nowTicks - _windowStartTicks) / (double)Stopwatch.Frequency;
             if (elapsed >= 0.25)
             {
                 _liveHz = (int)Math.Round(_windowReports / elapsed);
@@ -74,7 +83,7 @@ public sealed class MouseInputTelemetryService : IDisposable
                 _countsPerSec = _windowDistCounts / elapsed;
                 _windowReports = 0;
                 _windowDistCounts = 0;
-                _windowStart = now;
+                _windowStartTicks = nowTicks;
             }
 
             double dpi = Math.Max(100, currentDpi);
@@ -127,6 +136,7 @@ public sealed class MouseInputTelemetryService : IDisposable
     {
         if (msg == WM_INPUT)
         {
+            handled = true;
             uint size = 0;
             GetRawInputData(lParam, RID_INPUT, nint.Zero, ref size, (uint)Marshal.SizeOf<RAWINPUTHEADER>());
             if (size > 0 && size <= 256)
@@ -149,9 +159,10 @@ public sealed class MouseInputTelemetryService : IDisposable
                                 _totalDistCounts += dist;
 
                                 ushort bf = mouse.usButtonFlags;
-                                if ((bf & 0x0001) != 0 || (bf & 0x0004) != 0 || (bf & 0x0010) != 0 || (bf & 0x0040) != 0 || (bf & 0x0100) != 0)
+                                const ushort buttonDownFlags = 0x0001 | 0x0004 | 0x0010 | 0x0040 | 0x0100;
+                                if ((bf & buttonDownFlags) != 0)
                                     _totalClicks++;
-                                if ((bf & 0x0400) != 0)
+                                if ((bf & 0x0400) != 0 || (bf & 0x0800) != 0)
                                     _totalScrolls++;
                             }
                         }
@@ -168,7 +179,23 @@ public sealed class MouseInputTelemetryService : IDisposable
 
     public void Dispose()
     {
+        if (_rawInputRegistered)
+        {
+            var remove = new RAWINPUTDEVICE[]
+            {
+                new()
+                {
+                    usUsagePage = HID_USAGE_PAGE_GENERIC,
+                    usUsage = HID_USAGE_GENERIC_MOUSE,
+                    dwFlags = RIDEV_REMOVE,
+                    hwndTarget = nint.Zero
+                }
+            };
+            RegisterRawInputDevices(remove, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+            _rawInputRegistered = false;
+        }
         _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
     }
 
     #region Win32 Interop

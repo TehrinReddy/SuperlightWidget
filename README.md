@@ -102,10 +102,22 @@ For a release build:
 dotnet build SuperlightWidget.csproj -c Release
 ```
 
+To publish a framework-dependent Windows executable:
+
+```powershell
+dotnet publish SuperlightWidget.csproj -c Release -r win-x64 --self-contained false -o publish
+```
+
 Run directly from the build output:
 
 ```powershell
 dotnet run --project SuperlightWidget.csproj
+```
+
+Or start the Debug executable:
+
+```powershell
+.\bin\Debug\net11.0-windows\SuperlightWidget.exe
 ```
 
 The project can also be opened and run directly in Visual Studio with WPF and desktop development support installed.
@@ -140,6 +152,8 @@ Drag the header to move the borderless window.
 Displays live sensor motion, report activity, cumulative distance, link timing, HID++ packet counters, and bandwidth.
 
 The sparkline uses approximately 40 samples. Each sample is recorded from the Raw Input window, while the Live Hz value is calculated every 250 milliseconds.
+
+Mouse button totals count button-down events, and both vertical and horizontal wheel events are counted as scroll events. The transport estimate assumes a 14-byte raw mouse report.
 
 ### DPI & Controls tab
 
@@ -223,6 +237,9 @@ SuperlightWidget/
 - HID and mouse telemetry updates run with a 100 ms WPF dispatcher timer.
 - HID status polling is protected by an in-flight flag and serialized behind a lock.
 - HID++ reads use an overlapped I/O event and a 250 ms read timeout.
+- Telemetry and HID bandwidth intervals use `Stopwatch` for stable elapsed-time measurements.
+- Raw Input registration is removed and the WPF hook is detached during application shutdown.
+- DPI and polling-rate writes are guarded to prevent overlapping control operations.
 - Feature requests retry unmatched or mismatched reports up to six times.
 - The battery estimate is heuristic: `battery percent x 0.70 hours`.
 - Link reliability is calculated from HID++ packets received divided by packets sent.
